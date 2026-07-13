@@ -1,0 +1,10 @@
+# .gitignore
+venv/
+__pycache__/
+*.pyc
+*.pyo
+.env
+models/*.zip
+data/*.csv
+.DS_Store
+*.log
