@@ -1,8 +1,7 @@
 # servers/utils.py
-# ─────────────────────────────────────────────
+
 # Shared utilities for all three FastAPI servers
 # Tracks live metrics that the RL agent reads
-# ─────────────────────────────────────────────
 
 import time
 import psutil
@@ -27,13 +26,13 @@ class ServerMetrics:
         self._total        = 0             # all-time total requests
         self._error_total  = 0             # all-time total errors
 
-    # ── Called at start of every request ─────────
+    # Called at start of every request
     def request_start(self):
         with self._lock:
             self._active += 1
             self._total  += 1
 
-    # ── Called at end of every request ───────────
+    # Called at end of every request
     def request_end(self, latency_ms: float, is_error: bool):
         with self._lock:
             self._active = max(0, self._active - 1)
@@ -42,7 +41,7 @@ class ServerMetrics:
             if is_error:
                 self._error_total += 1
 
-    # ── Snapshot for /metrics endpoint ───────────
+    # Snapshot for /metrics endpoint
     def snapshot(self) -> dict:
         with self._lock:
             lats  = list(self._latencies)

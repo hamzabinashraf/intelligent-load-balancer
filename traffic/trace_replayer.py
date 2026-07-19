@@ -1,5 +1,5 @@
 # traffic/trace_replayer.py
-# ─────────────────────────────────────────────
+
 # Reads real dataset CSV files row by row and
 # fires actual HTTP requests at the load balancer
 # at the correct relative timestamps.
@@ -10,7 +10,6 @@
 # at the servers.
 #
 # Run: python traffic/trace_replayer.py
-# ─────────────────────────────────────────────
 
 import sys
 import os
@@ -70,7 +69,7 @@ class TraceReplayer:
         self.latencies = []
         self._start_time = None
 
-    # ── Load CSV into memory ──────────────────────
+    # Load CSV into memory
     def _load_trace(self):
         rows = []
         with open(self.dataset_path, newline="") as f:
@@ -81,7 +80,7 @@ class TraceReplayer:
                 rows.append(row)
         return rows
 
-    # ── Fire one HTTP request ──────────────────────
+    # Fire one HTTP request
     async def _send_request(self, client: httpx.AsyncClient,
                              port: int, row: dict, req_id: int):
         url = (f"http://localhost:{port}/api/request"
@@ -112,7 +111,7 @@ class TraceReplayer:
             if self.verbose:
                 print(f"  [ERR] req={req_id}  port={port}  {e}")
 
-    # ── Main replay loop ───────────────────────────
+    # Main replay loop
     async def run(self):
         print(f"\n  ═══ Trace Replayer ═══")
         print(f"  Dataset  : {self.dataset_path}")
@@ -173,7 +172,7 @@ class TraceReplayer:
 
         self._print_summary(len(rows))
 
-    # ── Print final stats ──────────────────────────
+    # Print final stats
     def _print_summary(self, total):
         elapsed = time.time() - self._start_time
         lats    = self.latencies
@@ -204,7 +203,7 @@ class TraceReplayer:
         print(f"  {'═'*48}\n")
 
 
-# ── CLI entry point ────────────────────────────
+# CLI entry point
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Trace Replayer")
     parser.add_argument("--dataset", default=config.DATASET_PATH,
