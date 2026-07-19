@@ -10,9 +10,23 @@
 # Run: python env/sanity_check.py
 # ─────────────────────────────────────────────
 
+# env/sanity_check.py
 import sys
 import os
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import importlib.util
+
+spec = importlib.util.spec_from_file_location(
+    "load_balancer_env",
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "load_balancer_env.py")
+)
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+LoadBalancerEnv = mod.LoadBalancerEnv
+
+import numpy as np
+import time
 
 import numpy as np
 import time

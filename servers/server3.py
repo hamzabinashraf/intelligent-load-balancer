@@ -1,11 +1,10 @@
 # servers/server3.py
-# ─────────────────────────────────────────────
+
 # Server 3 — Port 8003
 # Personality: SLOW but very reliable
 # Always slow (120–180ms) regardless of load
 # Errors: almost never (0.2%)
 # Good fallback when Servers 1 and 2 are busy
-# ─────────────────────────────────────────────
 
 import sys
 import os

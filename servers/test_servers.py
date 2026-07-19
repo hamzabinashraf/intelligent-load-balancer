@@ -1,9 +1,8 @@
 # servers/test_servers.py
-# ─────────────────────────────────────────────
+
 # Tests all 3 servers and prints a clear report
 # Run this in Terminal 2 while run_all.py is
 # still running in Terminal 1
-# ─────────────────────────────────────────────
 
 import urllib.request
 import urllib.error

@@ -1,6 +1,8 @@
 #  config.py  —  project-wide settings
 #  Change values here to control the whole project
-
+# ── Device settings ───────────────────────────
+import torch
+DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 # Server settings
 NUM_SERVERS = 3
 SERVER_PORTS = [8001, 8002, 8003]
@@ -26,7 +28,7 @@ BETA  = 0.3                 # error rate penalty weight
 GAMMA = 0.1                 # overload penalty weight
 
 # Training settings
-TOTAL_TIMESTEPS = 200_000
+TOTAL_TIMESTEPS = 10_000
 LEARNING_RATE   = 3e-4
 BATCH_SIZE      = 64
 N_EVAL_RUNS     = 10        # independent evaluation trials

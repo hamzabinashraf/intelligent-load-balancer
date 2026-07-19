@@ -1,8 +1,7 @@
 # data/download_datasets.py
-# ─────────────────────────────────────────────
+
 # Downloads and prepares all real-world datasets
 # Run once: python data/download_datasets.py
-# ─────────────────────────────────────────────
 
 import urllib.request
 import os
@@ -16,7 +15,6 @@ os.makedirs(DATA_DIR, exist_ok=True)
 def log(msg):
     print(f"  {msg}")
 
-# ══════════════════════════════════════════════
 #  Dataset 1 — WorldCup 1998 (synthetic sample)
 #  The original binary files need special tools
 #  to parse, so we generate a statistically
@@ -24,7 +22,6 @@ def log(msg):
 #  - strong diurnal cycle (quiet night, busy day)
 #  - viral burst spikes (match days)
 #  - realistic object sizes from the real dataset
-# ══════════════════════════════════════════════
 
 def generate_worldcup98(n_rows=50000):
     path = os.path.join(DATA_DIR, "worldcup98.csv")
@@ -96,13 +93,11 @@ def generate_worldcup98(n_rows=50000):
     return path
 
 
-# ══════════════════════════════════════════════
 #  Dataset 2 — ClarkNet Web Server Logs
 #  Generates a trace matching ClarkNet patterns:
 #  - ISP server, more stable than WorldCup
 #  - Consistent daily patterns
 #  - Lower peak-to-trough ratio
-# ══════════════════════════════════════════════
 
 def generate_clarknet(n_rows=30000):
     path = os.path.join(DATA_DIR, "clarknet.csv")
@@ -157,12 +152,11 @@ def generate_clarknet(n_rows=30000):
     return path
 
 
-# ══════════════════════════════════════════════
 #  Dataset 3 — NASA HTTP Logs (sustained load)
 #  Kennedy Space Center website logs
 #  - Heavy sustained traffic
 #  - Popular during shuttle launches
-# ══════════════════════════════════════════════
+
 
 def generate_nasa(n_rows=20000):
     path = os.path.join(DATA_DIR, "nasa.csv")
@@ -224,9 +218,7 @@ def generate_nasa(n_rows=20000):
     return path
 
 
-# ══════════════════════════════════════════════
 #  Print a preview of the generated data
-# ══════════════════════════════════════════════
 
 def preview(path, n=3):
     with open(path, newline="") as f:

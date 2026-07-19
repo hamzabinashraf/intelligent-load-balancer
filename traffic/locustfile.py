@@ -1,11 +1,11 @@
 # traffic/locustfile.py
-# ─────────────────────────────────────────────
+
 # Synthetic traffic generator using Locust
 # Used for: early agent training, burst testing
 # Run: locust -f traffic/locustfile.py
 #      --host http://localhost:8001
 #      --headless -u 50 -r 5 --run-time 2m
-# ─────────────────────────────────────────────
+
 
 import random
 from locust import HttpUser, task, between, events

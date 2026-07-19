@@ -45,6 +45,11 @@ class LoadBalancerEnv(gym.Env):
             )
         )
 
+        # Metrics cache — refresh every N steps for speed
+        self._metrics_cache    = {}
+        self._cache_counter    = 0
+        self._cache_refresh    = 5   # refresh every 5 steps
+
         self._load_dataset()
         self._warmup()
 
@@ -118,6 +123,16 @@ class LoadBalancerEnv(gym.Env):
             "error"      : error,
             "reward"     : reward,
         }
+        # SB3 requires these keys in info when episode ends
+        if terminated or truncated:
+            info["terminal_observation"] = observation
+            info["TimeLimit.truncated"]  = truncated
+            info["episode"] = {
+                "r": float(reward),
+                "l": int(self._step_count),
+                "t": float(time.time()),
+            }
+
         return observation, reward, terminated, truncated, info
 
     def close(self):
@@ -127,9 +142,22 @@ class LoadBalancerEnv(gym.Env):
             pass
 
     def _get_observation(self):
+        # Refresh cache every N steps
+        self._cache_counter += 1
+        if self._cache_counter >= self._cache_refresh or not self._metrics_cache:
+            for port in config.SERVER_PORTS:
+                self._metrics_cache[port] = self._fetch_metrics(port)
+            self._cache_counter = 0
+
         obs = []
         for port in config.SERVER_PORTS:
-            m = self._fetch_metrics(port)
+            m = self._metrics_cache.get(port, {
+                "avg_latency" : 100.0,
+                "error_rate"  : 0.0,
+                "cpu_load"    : 0.5,
+                "queue_depth" : 0,
+                "memory"      : 0.5,
+            })
             obs.extend([
                 min(1.0, m["avg_latency"] / config.LATENCY_NORM),
                 min(1.0, m["error_rate"]),

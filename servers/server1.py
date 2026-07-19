@@ -1,10 +1,9 @@
 # servers/server1.py
-# ─────────────────────────────────────────────
+
 # Server 1 — Port 8001
 # Personality: FAST but limited capacity
 # Under light load  → very fast (20–40ms)
 # Under heavy load  → latency spikes, errors rise
-# ─────────────────────────────────────────────
 
 import sys
 import os
@@ -40,7 +39,7 @@ async def handle_request(object_id: int = 0, size: int = 512):
     is_error = False
 
     try:
-        # ── How busy is this server right now? ───────
+        # How busy is this server right now?
         current_load = metrics.snapshot()["queue_depth"]
 
         if current_load > MAX_CONCURRENT:

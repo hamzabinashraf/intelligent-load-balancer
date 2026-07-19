@@ -1,11 +1,10 @@
 # servers/server2.py
-# ─────────────────────────────────────────────
+
 # Server 2 — Port 8002
 # Personality: MEDIUM speed, rock-solid stable
 # Under any load     → consistent 60–90ms
 # Errors             → very rare (0.5%)
 # Never overloads    → graceful degradation only
-# ─────────────────────────────────────────────
 
 import sys
 import os
