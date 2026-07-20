@@ -237,7 +237,7 @@ intelligent-load-balancer/
 
 ### Step 1 — Get the code
 ```bash
-git clone https://github.com/YOUR-USERNAME/intelligent-load-balancer.git
+git clone https://github.com/hamzabinashraf/intelligent-load-balancer
 cd intelligent-load-balancer
 ```
 
