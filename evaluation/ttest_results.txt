@@ -1,0 +1,19 @@
+PAIRED T-TEST RESULTS
+
+Null hypothesis: RL agent latency = baseline latency
+
+Reject null if p < 0.05 (statistically significant)
+
+=======================================================
+
+PPO vs Round-Robin:
+  t=-42.926  p=0.000000  significant=YES
+  improvement=56.3% latency reduction
+
+PPO vs Least-Connections:
+  t=1.190  p=0.234356  significant=NO
+  improvement=-0.9% latency reduction
+
+PPO vs Weighted-RR:
+  t=-31.818  p=0.000000  significant=YES
+  improvement=46.8% latency reduction
