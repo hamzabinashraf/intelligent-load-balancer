@@ -1,15 +1,10 @@
 # servers/server2.py
-
 # Server 2 — Port 8002
-# Personality: MEDIUM speed, rock-solid stable
-# Under any load     → consistent 60–90ms
-# Errors             → very rare (0.5%)
-# Never overloads    → graceful degradation only
+# Medium speed, stable but overloads under sustained load
 
 import sys
 import os
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from utils import ServerMetrics
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import asyncio
 import random
@@ -21,6 +16,8 @@ from servers.utils import ServerMetrics
 app     = FastAPI(title="Server 2", description="Medium speed, stable")
 metrics = ServerMetrics(server_id=2)
 
+MAX_CONCURRENT = 4    # overloads beyond this
+
 @app.get("/")
 async def root():
     return {"server": 2, "port": 8002, "status": "running"}
@@ -28,10 +25,6 @@ async def root():
 
 @app.get("/api/request")
 async def handle_request(object_id: int = 0, size: int = 512):
-    """
-    Server 2 is the reliable workhorse.
-    Latency is always moderate — never spikes badly.
-    """
     metrics.request_start()
     start    = time.time()
     is_error = False
@@ -39,21 +32,27 @@ async def handle_request(object_id: int = 0, size: int = 512):
     try:
         current_load = metrics.snapshot()["queue_depth"]
 
-        if current_load > 30:
-            # Graceful degradation — slows slightly, rarely errors
-            delay      = random.gauss(0.12, 0.02)   # 120ms
-            error_prob = 0.01
+        if current_load > MAX_CONCURRENT:
+            # Overloaded
+            delay      = random.gauss(0.45, 0.08)   # 450ms
+            error_prob = 0.20                         # 20% errors
+        elif current_load > 2:
+            # Moderate load
+            delay      = random.gauss(0.18, 0.03)   # 180ms
+            error_prob = 0.05                         # 5% errors
         else:
-            # Normal — consistent medium speed
-            delay      = random.gauss(0.07, 0.015)  # 70ms avg
-            error_prob = 0.005                        # 0.5% errors
+            # Normal — medium speed
+            delay      = random.gauss(0.07, 0.015)  # 70ms
+            error_prob = 0.005
 
         await asyncio.sleep(max(0, delay))
 
         if random.random() < error_prob:
             is_error = True
-            raise HTTPException(status_code=503,
-                                detail="Server 2 temporary error")
+            raise HTTPException(
+                status_code=503,
+                detail="Server 2 overloaded"
+            )
 
         latency_ms = (time.time() - start) * 1000
         return JSONResponse({

@@ -1,52 +1,52 @@
 {
   "DQN": {
-    "avg_latency_mean": 41.1,
-    "avg_latency_std": 3.75,
-    "p50_mean": 41.92,
-    "p95_mean": 58.42,
-    "p99_mean": 62.81,
-    "p99_std": 4.61,
-    "error_rate_mean": 0.006,
-    "throughput_mean": 24.5
+    "avg_latency_mean": 67.82,
+    "avg_latency_std": 7.81,
+    "p50_mean": 56.69,
+    "p95_mean": 138.6,
+    "p99_mean": 383.94,
+    "p99_std": 563.68,
+    "error_rate_mean": 0.013,
+    "throughput_mean": 14.91
   },
   "PPO": {
-    "avg_latency_mean": 40.4,
-    "avg_latency_std": 0.62,
-    "p50_mean": 40.9,
-    "p95_mean": 57.46,
-    "p99_mean": 61.16,
-    "p99_std": 1.91,
-    "error_rate_mean": 0.0105,
-    "throughput_mean": 24.76
+    "avg_latency_mean": 59.15,
+    "avg_latency_std": 2.25,
+    "p50_mean": 40.72,
+    "p95_mean": 180.05,
+    "p99_mean": 212.57,
+    "p99_std": 9.36,
+    "error_rate_mean": 0.019,
+    "throughput_mean": 16.93
   },
   "Round-Robin": {
-    "avg_latency_mean": 92.38,
-    "avg_latency_std": 1.1,
-    "p50_mean": 78.85,
-    "p95_mean": 185.75,
-    "p99_mean": 212.17,
-    "p99_std": 10.46,
-    "error_rate_mean": 0.0055,
-    "throughput_mean": 10.82
+    "avg_latency_mean": 72.54,
+    "avg_latency_std": 1.45,
+    "p50_mean": 75.04,
+    "p95_mean": 124.99,
+    "p99_mean": 164.13,
+    "p99_std": 22.24,
+    "error_rate_mean": 0.002,
+    "throughput_mean": 13.79
   },
   "Least-Connections": {
-    "avg_latency_mean": 40.04,
-    "avg_latency_std": 0.62,
-    "p50_mean": 39.0,
-    "p95_mean": 55.13,
-    "p99_mean": 62.82,
-    "p99_std": 4.96,
-    "error_rate_mean": 0.01,
-    "throughput_mean": 24.98
+    "avg_latency_mean": 50.33,
+    "avg_latency_std": 2.13,
+    "p50_mean": 39.17,
+    "p95_mean": 102.85,
+    "p99_mean": 172.91,
+    "p99_std": 27.27,
+    "error_rate_mean": 0.007,
+    "throughput_mean": 19.9
   },
   "Weighted-RR": {
-    "avg_latency_mean": 75.9,
-    "avg_latency_std": 1.05,
-    "p50_mean": 55.81,
-    "p95_mean": 182.83,
-    "p99_mean": 207.92,
-    "p99_std": 6.84,
-    "error_rate_mean": 0.0085,
-    "throughput_mean": 13.18
+    "avg_latency_mean": 71.71,
+    "avg_latency_std": 1.86,
+    "p50_mean": 67.42,
+    "p95_mean": 166.71,
+    "p99_mean": 201.0,
+    "p99_std": 18.33,
+    "error_rate_mean": 0.01,
+    "throughput_mean": 13.96
   }
 }

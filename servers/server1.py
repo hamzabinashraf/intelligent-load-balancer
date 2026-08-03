@@ -23,42 +23,37 @@ metrics = ServerMetrics(server_id=1)
 # ── Capacity limit — this is what makes Server 1 unique ──
 MAX_CONCURRENT = 10    # overloads beyond this
 
-@app.get("/")
-async def root():
-    return {"server": 1, "port": 8001, "status": "running"}
-
-
 @app.get("/api/request")
 async def handle_request(object_id: int = 0, size: int = 512):
-    """
-    Main endpoint — the load balancer routes requests here.
-    Simulates realistic latency and occasional errors.
-    """
     metrics.request_start()
-    start = time.time()
+    start    = time.time()
     is_error = False
 
     try:
-        # How busy is this server right now?
         current_load = metrics.snapshot()["queue_depth"]
 
-        if current_load > MAX_CONCURRENT:
-            # Overloaded — high latency + error spike
-            delay = random.gauss(0.35, 0.08)     # 350ms avg
-            error_prob = 0.25                      # 25% error chance
+        # Much tighter capacity — overloads at just 3 concurrent
+        if current_load > 3:
+            # Severely overloaded — very slow and error-prone
+            delay      = random.gauss(0.8, 0.15)    # 800ms avg
+            error_prob = 0.40                         # 40% errors
+        elif current_load > 1:
+            # Moderately busy — noticeable slowdown
+            delay      = random.gauss(0.15, 0.03)   # 150ms avg
+            error_prob = 0.08                         # 8% errors
         else:
-            # Normal — fast responses
-            delay = random.gauss(0.03, 0.008)    # 30ms avg
-            error_prob = 0.01                     # 1% error chance
+            # Light load — genuinely fast
+            delay      = random.gauss(0.025, 0.005) # 25ms avg
+            error_prob = 0.005                        # 0.5% errors
 
-        # Never sleep negative time
         await asyncio.sleep(max(0, delay))
 
-        # Simulate occasional errors
         if random.random() < error_prob:
             is_error = True
-            raise HTTPException(status_code=503,
-                                detail="Server 1 overloaded")
+            raise HTTPException(
+                status_code=503,
+                detail="Server 1 overloaded"
+            )
 
         latency_ms = (time.time() - start) * 1000
         return JSONResponse({

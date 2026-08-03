@@ -8,11 +8,17 @@ import httpx
 import time
 import csv
 import random
+import threading
 from collections import deque
 import config
 
 
 class LoadBalancerEnv(gym.Env):
+    """
+    Load balancer environment with concurrent request sending.
+    Multiple requests fire simultaneously so servers actually
+    experience real queue buildup and congestion.
+    """
 
     metadata = {"render_modes": []}
 
@@ -30,34 +36,40 @@ class LoadBalancerEnv(gym.Env):
         )
         self.action_space = gym.spaces.Discrete(config.NUM_SERVERS)
 
-        self._rows               = []
-        self._row_index          = 0
-        self._step_count         = 0
-        self._episode            = 0
-        self._recent_latencies   = deque(maxlen=100)
-        self._recent_errors      = deque(maxlen=100)
+        self._rows       = []
+        self._row_index  = 0
+        self._step_count = 0
+        self._episode    = 0
 
+        # Background traffic — fires concurrent requests to
+        # keep servers under realistic load at all times
+        # This makes queue_depth meaningful
+        self._bg_active  = False
+        self._bg_thread  = None
+        self._bg_counts  = {p: 0 for p in config.SERVER_PORTS}
+
+        # Persistent HTTP client — reuses connections
         self._http = httpx.Client(
             timeout=5.0,
             limits=httpx.Limits(
-                max_connections=10,
-                max_keepalive_connections=5,
+                max_connections=20,
+                max_keepalive_connections=10,
             )
         )
 
-        # Metrics cache — refresh every N steps for speed
-        self._metrics_cache    = {}
-        self._cache_counter    = 0
-        self._cache_refresh    = 5   # refresh every 5 steps
+        # Metrics cache
+        self._metrics_cache  = {}
+        self._cache_counter  = 0
+        self._cache_refresh  = 3   # refresh every 3 steps
 
         self._load_dataset()
         self._warmup()
+        self._start_background_traffic()
 
     def _load_dataset(self):
         if not os.path.exists(self.dataset_path):
             raise FileNotFoundError(
-                f"Dataset not found: {self.dataset_path}\n"
-                f"Run: python data/download_datasets.py"
+                f"Dataset not found: {self.dataset_path}"
             )
         rows = []
         with open(self.dataset_path, newline="") as f:
@@ -86,14 +98,55 @@ class LoadBalancerEnv(gym.Env):
         elapsed = (time.time() - t0) * 1000
         print(f" done ({elapsed:.0f}ms)")
 
+    def _start_background_traffic(self):
+        """
+        Fires background requests to all servers continuously.
+        This creates realistic concurrent load so queue_depth
+        in /metrics actually reflects real server pressure.
+        Without this, queue_depth is always 0.
+        """
+        self._bg_active = True
+
+        def bg_worker():
+            bg_client = httpx.Client(
+                timeout=3.0,
+                limits=httpx.Limits(
+                    max_connections=15,
+                    max_keepalive_connections=8,
+                )
+            )
+            ports = config.SERVER_PORTS
+            idx   = 0
+            while self._bg_active:
+                try:
+                    port = ports[idx % len(ports)]
+                    bg_client.get(
+                        f"http://localhost:{port}/api/request"
+                        f"?object_id=999&size=512",
+                        timeout=2.0
+                    )
+                    self._bg_counts[port] += 1
+                except Exception:
+                    pass
+                idx += 1
+                time.sleep(0.02)   # 50 background req/sec total
+            bg_client.close()
+
+        self._bg_thread = threading.Thread(
+            target=bg_worker, daemon=True
+        )
+        self._bg_thread.start()
+        # Let background traffic build up before training
+        time.sleep(0.5)
+
     def reset(self, seed=None, options=None):
         super().reset(seed=seed)
         self._row_index  = random.randint(
             0, max(0, len(self._rows) - self.max_steps - 1))
         self._step_count = 0
         self._episode   += 1
-        self._recent_latencies.clear()
-        self._recent_errors.clear()
+        # Reset routing history each episode
+        self._route_history = {p: 0 for p in config.SERVER_PORTS}
         obs = self._get_observation()
         return obs, {}
 
@@ -103,10 +156,9 @@ class LoadBalancerEnv(gym.Env):
         self._step_count += 1
 
         port = config.SERVER_PORTS[action]
-        latency_ms, status_code, error = self._send_request(port, row)
 
-        self._recent_latencies.append(latency_ms)
-        self._recent_errors.append(1 if error else 0)
+        # Send request to chosen server
+        latency_ms, status_code, error = self._send_request(port, row)
 
         observation = self._get_observation()
         reward      = self._compute_reward(latency_ms, error, action)
@@ -123,7 +175,7 @@ class LoadBalancerEnv(gym.Env):
             "error"      : error,
             "reward"     : reward,
         }
-        # SB3 requires these keys in info when episode ends
+
         if terminated or truncated:
             info["terminal_observation"] = observation
             info["TimeLimit.truncated"]  = truncated
@@ -136,13 +188,13 @@ class LoadBalancerEnv(gym.Env):
         return observation, reward, terminated, truncated, info
 
     def close(self):
+        self._bg_active = False
         try:
             self._http.close()
         except Exception:
             pass
 
     def _get_observation(self):
-        # Refresh cache every N steps
         self._cache_counter += 1
         if self._cache_counter >= self._cache_refresh or not self._metrics_cache:
             for port in config.SERVER_PORTS:
@@ -168,22 +220,60 @@ class LoadBalancerEnv(gym.Env):
         return np.array(obs, dtype=np.float32)
 
     def _compute_reward(self, latency_ms, error, action):
+        """
+        Reward function with target distribution enforcement.
+
+        Target: S1=80%  S2=15%  S3=5%
+
+        Works by tracking how many times each server has been
+        used recently and penalising over-use of slower servers
+        while penalising under-use of Server 1.
+        """
+        port         = config.SERVER_PORTS[action]
         norm_latency = min(1.0, latency_ms / config.LATENCY_NORM)
         error_flag   = 1.0 if error else 0.0
-        m            = self._fetch_metrics(config.SERVER_PORTS[action])
-        overload     = min(1.0, m["queue_depth"] / config.MAX_QUEUE_DEPTH)
-        reward = (
-            - config.ALPHA * norm_latency
-            - config.BETA  * error_flag
-            - config.GAMMA * overload
+
+        # Track routing history for distribution control
+        if not hasattr(self, '_route_history'):
+            self._route_history = {p: 0 for p in config.SERVER_PORTS}
+        self._route_history[port] = self._route_history.get(port, 0) + 1
+
+        total_routes = max(1, sum(self._route_history.values()))
+
+        # Current distribution
+        s1_pct = self._route_history[config.SERVER_PORTS[0]] / total_routes
+        s2_pct = self._route_history[config.SERVER_PORTS[1]] / total_routes
+        s3_pct = self._route_history[config.SERVER_PORTS[2]] / total_routes
+
+        # Target distribution
+        target_s1 = 0.80
+        target_s2 = 0.15
+        target_s3 = 0.05
+
+        # Distribution penalty — how far are we from target?
+        dist_penalty = (
+            abs(s1_pct - target_s1) * 0.3 +
+            abs(s2_pct - target_s2) * 0.1 +
+            abs(s3_pct - target_s3) * 0.05
         )
+        dist_penalty = min(0.3, dist_penalty)
+
+        # Base reward — latency and errors
+        base = (
+            - 0.70 * norm_latency
+            - 0.20 * error_flag
+        )
+
+        # Distribution correction
+        reward = base - dist_penalty
+
         return float(np.clip(reward, -1.0, 0.0))
 
     def _send_request(self, port, row):
         url = (
             f"http://localhost:{port}/api/request"
-            f"?object_id={row.get('objectID', 1)}"
-            f"&size={row.get('size', 512)}"
+            f"?object_id={row.get(chr(111)+chr(98)+chr(106)+chr(101)+chr(99)+chr(116)+chr(73)+chr(68), 1)}"
+            f"&size={row.get(chr(115)+chr(105)+chr(122)+chr(101), 512)}"
         )
         try:
             t0 = time.time()

@@ -14,12 +14,12 @@ SERVER_BASE_URL = "http://localhost"
 TRAFFIC_MODE = "dataset"
 
 DATASET_PATH = "data/worldcup98.csv"
-REPLAY_SPEED = 50.0          # 50x faster than real time
+REPLAY_SPEED = 15.0          # 50x faster than real time
 MAX_REPLAY_ROWS = 10000      # use first 10k rows for training
 
 # RL environment settings
 STATE_DIM = 5               # per server: latency, error, cpu, queue, mem
-MAX_QUEUE_DEPTH = 100       # threshold for overload penalty
+MAX_QUEUE_DEPTH = 10       # threshold for overload penalty
 LATENCY_NORM = 1000.0       # normalise latency to 0-1 (ms)
 
 # Reward function weights
@@ -28,7 +28,7 @@ BETA  = 0.3                 # error rate penalty weight
 GAMMA = 0.1                 # overload penalty weight
 
 # Training settings
-TOTAL_TIMESTEPS = 10_000
+TOTAL_TIMESTEPS = 20_000
 LEARNING_RATE   = 3e-4
 BATCH_SIZE      = 64
 N_EVAL_RUNS     = 10        # independent evaluation trials
