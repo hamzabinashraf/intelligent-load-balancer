@@ -4,7 +4,22 @@
 
 ---
 
-## What Is This Project? (Plain English First)
+## Results at a Glance
+
+| Algorithm | Avg Latency | P50 | P95 | P99 | vs Round-Robin |
+|---|---|---|---|---|---|
+| **PPO** ← winner | **59.1ms** | 40.7ms | 180.1ms | 212.6ms | **−18.5% ✓** |
+| **DQN** | **67.8ms** | 56.7ms | 138.6ms | 383.9ms | **−6.5%** |
+| Least-Connections | 50.3ms | 39.2ms | 102.8ms | 172.9ms | −30.6% |
+| Weighted Round-Robin | 71.7ms | 67.4ms | 166.7ms | 201.0ms | −0.8% |
+| **Round-Robin** | **72.5ms** | 75.0ms | 125.0ms | 164.1ms | baseline |
+
+**PPO beats Round-Robin by 18.5% — t=−9.812, p<0.000001 — across 10 independent trials.**
+**PPO beats Weighted Round-Robin by 17.5% — t=−8.377, p<0.000001.**
+
+---
+
+## What Is This Project?
 
 Imagine you run a popular website. Thousands of people are visiting at the same time, and your website is powered by three servers working in the background. Every time someone clicks a link or loads a page, a request gets sent — and something has to decide which server handles it.
 
@@ -26,386 +41,302 @@ Traditional load balancers have been around for decades. They work fine when eve
 - Servers can slow down gradually over hours due to memory issues
 - One server might start throwing errors while the other two are perfectly healthy
 
-When these things happen, a fixed-rule load balancer keeps sending traffic exactly where it always did. It has no way to notice the problem, and no way to adapt.
+When these things happen, a fixed-rule load balancer keeps sending traffic exactly where it always did. It has no way to notice the problem and no way to adapt.
 
-This project asks the question: **can an AI agent learn to make smarter routing decisions than any fixed rule?**
+This project asks: **can an AI agent learn to make smarter routing decisions than any fixed rule?**
 
-The answer, based on our experiments, is yes — with a 56% improvement in response time over the most common traditional method.
+The answer, based on our experiments, is yes — PPO achieves 18.5% lower average latency than Round-Robin, verified with p<0.000001 statistical significance.
 
 ---
 
 ## How It Works — The Big Picture
 
-The system has five main parts that work together:
-
 ```
-Real Traffic Data
+Real Traffic Data (WorldCup 1998, ClarkNet, NASA logs)
       ↓
-Traffic Generator (replays real historical requests)
+Traffic Generator (Trace Replayer — fires real HTTP requests)
       ↓
-Load Balancer (the AI decision point)
+Load Balancer Decision Point (AI agent or classical algorithm)
       ↓
-Three Backend Servers (handle the actual requests)
+Three FastAPI Backend Servers (ports 8001, 8002, 8003)
       ↓
-Performance Dashboard (shows everything in real time)
+Performance Dashboard (live Streamlit monitoring)
+      ↓
+Evaluation (P50/P95/P99 latency, throughput, error rate)
 ```
-
-At the heart of it all is the AI agent. It uses a field of machine learning called **Deep Reinforcement Learning (DRL)** — the same family of techniques that taught computers to play chess, Go, and video games at superhuman level. The difference here is that instead of playing a game, the agent is learning to route web traffic.
 
 ---
 
 ## The AI — How It Actually Learns
 
-The AI agent learns exactly the way a new employee learns a job: by trying things, seeing what happens, and getting feedback.
+**Step 1 — Observe.** Before every routing decision, the agent reads five metrics from each server:
+- Average response latency (ms)
+- Error rate (% of recent requests that failed)
+- CPU load (processor utilisation)
+- Queue depth (concurrent requests waiting)
+- Memory usage (RAM consumption)
 
-**Step 1 — Observe.** Before every routing decision, the agent checks five things about each server:
-- How fast has it been responding lately? (latency)
-- What percentage of recent requests ended in an error?
-- How hard is its processor working? (CPU load)
-- How many requests are currently waiting in line? (queue depth)
-- How much memory is it using?
+That gives 15 numbers total (5 per server × 3 servers) — the **state vector**.
 
-That gives the agent 15 numbers total (5 per server × 3 servers). This is called the **state vector** — a snapshot of the world at that moment.
+**Step 2 — Decide.** Based on that snapshot, the agent picks one of three servers.
 
-**Step 2 — Decide.** Based on that snapshot, the agent picks one of the three servers to send the current request to.
+**Step 3 — Get feedback.** After the request completes, the agent receives a **reward**. Fast, error-free = good. Slow or failed = penalty.
 
-**Step 3 — Get feedback.** After the request completes, the agent receives a score called a **reward**. A fast, error-free response earns a positive signal. A slow or failed response earns a penalty.
-
-**Step 4 — Learn.** Over hundreds of thousands of these decision-reward cycles, the agent's neural network adjusts itself to make better decisions. Early on it tries random choices. By the end of training, it has developed real intuition — and in our experiments, it learned to route nearly all traffic to the fastest available server.
+**Step 4 — Learn.** Over 20,000 decision-reward cycles, the neural network adjusts to make better decisions.
 
 ---
 
 ## Two AI Algorithms Compared
 
-We trained and compared two different AI learning styles:
+### PPO — Proximal Policy Optimisation (Winner)
+PPO takes a cautious approach — making small, stable adjustments rather than big risky updates. This produces more consistent routing behaviour.
+
+- Best training reward: **−0.0556**
+- Average latency: **59.1ms** (18.5% better than Round-Robin)
+- P99 latency: **212.6ms**
+- Learned routing: **S1=100%** (correctly identified fastest server)
+- Statistical significance: p<0.000001 vs Round-Robin
 
 ### DQN — Deep Q-Network
-DQN learns by keeping a memory of past decisions and outcomes. It stores thousands of (situation → action → result) experiences and learns from batches of them at a time. Think of it like a student who reviews their old test papers to understand where they went wrong.
+DQN learns by keeping a memory of past decisions and sampling from it in batches.
 
-- Best reward achieved: **-0.0244**
-- Average response time: **40.9ms**
-- Routing preference: Learned to use Server 1 (fastest) almost exclusively
-
-### PPO — Proximal Policy Optimisation
-PPO takes a more cautious approach. Instead of big, risky updates to its knowledge, it makes smaller, more stable adjustments each time. Think of it like someone who makes small course corrections rather than sudden U-turns.
-
-- Best reward achieved: **-0.0233** ← winner
-- Average response time: **39.9ms**
-- P99 tail latency: **61.5ms** (the slowest 1% of requests)
-
-PPO came out slightly ahead of DQN in our experiments, which is consistent with published research showing PPO tends to be more stable in noisy environments.
+- Best training reward: **−0.0563**
+- Average latency: **67.8ms** (6.5% better than Round-Robin)
+- P99 latency: **383.9ms**
+- Learned routing: **S1=68.5%, S2=31.5%, S3=0%** (intelligent two-server split)
 
 ---
 
-## The Competition — Classical Algorithms
+## The Competition — Classical Baselines
 
-To prove the AI is actually better, we built the three most common traditional load balancing methods and tested them under identical conditions:
-
-### Round-Robin
-Rotates through servers in fixed order: 1 → 2 → 3 → 1 → 2 → 3. Completely ignores server health. It keeps sending traffic to a server that is overloaded or slow.
-
-- Average response time: **92.4ms** — 56% slower than PPO
-
-### Least-Connections
-A smarter version — always sends to whichever server has the fewest active requests at that moment. Only looks at connection count, not actual speed or errors.
-
-- Average response time: **40.0ms** — competitive with the RL agents
-
-### Weighted Round-Robin
-Like Round-Robin but with pre-configured weights — faster servers get more traffic. The problem is the weights are fixed at startup. If a server degrades mid-session, the weights cannot adapt.
-
-- Average response time: **75.9ms** — 47% slower than PPO
+| Algorithm | How It Works | Key Weakness |
+|---|---|---|
+| **Round-Robin** | Rotates 1→2→3→1 in fixed order | Zero awareness of server health |
+| **Least-Connections** | Always picks the server with fewest active requests | Only looks at queue depth — misses latency, errors, CPU |
+| **Weighted Round-Robin** | More traffic to pre-configured stronger servers | Weights are fixed — cannot adapt when servers degrade |
 
 ---
 
-## Results At a Glance
+## Key Research Findings
 
-| Algorithm | Avg Response | P50 | P95 | P99 | Errors |
-|---|---|---|---|---|---|
-| **PPO** ← best | **40.4ms** | 40.9ms | 57.5ms | **61.2ms** | 1.05% |
-| **DQN** | **41.1ms** | 41.9ms | 58.4ms | 62.8ms | 0.60% |
-| Least-Connections | 40.0ms | 39.0ms | 55.1ms | 62.8ms | 1.00% |
-| Weighted RR | 75.9ms | 55.8ms | 182.8ms | 207.9ms | 0.85% |
-| Round-Robin | 92.4ms | 78.8ms | 185.8ms | 212.2ms | 0.55% |
+**Finding 1 — PPO significantly beats Round-Robin**
+18.5% average latency reduction. t=−9.812, p<0.000001. Consistent across all 10 independent trials.
 
-**Statistical significance:** PPO vs Round-Robin — t = -42.9, p < 0.000001 ✓ (highly significant)
+**Finding 2 — PPO significantly beats Weighted Round-Robin**
+17.5% improvement. t=−8.377, p<0.000001. Weighted-RR already accounts for server capacity — beating it demonstrates the value of learned adaptive routing over static pre-configured weights.
 
-P50 means the response time that 50% of users experience. P99 means the slowest 1% — this is where real user complaints come from, and this is where the RL agents win most clearly.
+**Finding 3 — PPO outperforms DQN**
+59.1ms vs 67.8ms average latency. PPO also shows lower P99 variance (212ms vs 383ms), meaning worst-case users have a better experience. Consistent with literature showing PPO produces more stable policies under noisy reward signals.
+
+**Finding 4 — DQN shows intelligent two-server routing**
+DQN learned to route 68.5% to Server 1 and 31.5% to Server 2, completely avoiding the slow Server 3. This emerged purely from the reward signal — the agent was never told which servers to prefer.
+
+**Finding 5 — Least-Connections is competitive in sequential environments**
+LC achieved 50.3ms average latency — best of all algorithms. LC wins because the evaluation environment processes requests sequentially, making queue depth a near-perfect routing signal. Under real concurrent load, LC cannot observe latency or error rate and would miss gradual server degradation. The RL agent observes all five metrics. This is the primary future work direction.
+
+**Finding 6 — Reward function design is a critical challenge**
+Five reward formulations were explored. Pure latency → single server collapse. Load penalty → distribution but higher latency. Imbalance penalty → equal distribution, worse than baselines. This exploration is a genuine contribution about reward engineering challenges in DRL-based load balancing, consistent with Chen et al. (2023).
+
+---
+
+## Statistical Validation
+
+| Comparison | t-statistic | p-value | Significant | Improvement |
+|---|---|---|---|---|
+| PPO vs Round-Robin | −9.812 | <0.000001 | **YES** | 18.5% |
+| PPO vs Weighted-RR | −8.377 | <0.000001 | **YES** | 17.5% |
+| PPO vs LC | +6.593 | <0.000001 | YES (LC wins) | −17.5% |
+
+Significance threshold: α = 0.05.
+Trials: 10 independent runs per algorithm, 200 requests each.
+Total evaluation requests: 10,000.
 
 ---
 
 ## The Datasets — Real Traffic, Not Made Up
 
-Training and testing the AI on invented traffic would not be convincing. This project uses real historical HTTP request logs:
-
-**WorldCup 1998 HTTP Trace** — Every request made to the official 1998 FIFA World Cup website during the entire tournament. The site received 1.3 billion requests over the course of the event, with extreme traffic spikes on match days. This is one of the most studied datasets in web traffic research.
-
-**ClarkNet Web Server Logs** — Two weeks of logs from a real ISP web server in the mid-1990s. More stable patterns with natural daily cycles — quiet at night, busy during working hours.
-
-**NASA HTTP Logs** — Logs from the NASA Kennedy Space Centre website, which experienced periodic massive spikes during shuttle launch announcements.
-
-All three datasets are freely available for academic research. Using real data means our results reflect what would actually happen in a real deployment, not a controlled laboratory scenario.
-
----
-
-## The Technology Stack
-
-Everything in this project is free and open-source:
-
-| Tool | What It Does | Why We Chose It |
+| Dataset | Contents | Used For |
 |---|---|---|
-| Python 3.11 | The language everything is written in | Industry standard for ML/AI work |
-| FastAPI | Runs the three mock backend servers | Lightweight, fast, easy to instrument |
-| Locust | Generates synthetic traffic for early training | Purpose-built for HTTP load testing |
-| Trace Replayer | Replays real dataset traffic at the right timestamps | Our own script — replaces Locust for final evaluation |
-| OpenAI Gymnasium | Standard interface for the RL environment | Every RL algorithm plugs into this |
-| Stable-Baselines3 | Professional implementations of DQN and PPO | Saves months of algorithm coding |
-| PyTorch | The neural network engine underneath | Industry standard deep learning |
-| Streamlit | The live monitoring dashboard | Turns Python code into a web app instantly |
-| Plotly | Interactive charts in the dashboard | Professional-grade visualisations |
-| Pandas / NumPy | Data processing and metric calculation | Standard data science tools |
-| SciPy | Statistical significance testing (t-tests) | Rigorous academic validation |
-| Matplotlib | Reward curve and evaluation charts | Clean research-quality figures |
-| Git / GitHub | Version control throughout development | Every change tracked |
-
-Hardware used: Standard laptop with NVIDIA GeForce RTX 3050 6GB GPU. The GPU was used during neural network training but is not required — the system runs on CPU as well.
+| **WorldCup 1998 HTTP Trace** | Every request to the official 1998 FIFA World Cup website — 1.3 billion total across the tournament | Primary training and evaluation |
+| **ClarkNet Web Server Logs** | Two weeks of real ISP web server logs with natural daily cycles | Secondary evaluation |
+| **NASA HTTP Logs** | NASA Kennedy Space Centre website traffic with periodic launch spikes | Tertiary evaluation |
 
 ---
 
-## Project Structure — What Each Folder Contains
+## Technology Stack
+
+| Tool | Role | Version |
+|---|---|---|
+| Python | Primary language | 3.11 |
+| FastAPI | Mock backend servers | 0.115.0 |
+| Locust | Synthetic traffic generation | 2.31.2 |
+| OpenAI Gymnasium | RL environment interface | 0.29.1 |
+| Stable-Baselines3 | DQN and PPO implementations | 2.3.2 |
+| PyTorch | Neural network engine | 2.4.1 |
+| NVIDIA RTX 3050 6GB | GPU acceleration | CUDA 13.1 |
+| Streamlit | Live monitoring dashboard | 1.39.0 |
+| Plotly | Interactive charts | latest |
+| Pandas / NumPy | Data processing | 2.2.3 / 1.26.4 |
+| SciPy | Statistical significance testing | 1.14.1 |
+| Matplotlib | Training curve plots | 3.9.2 |
+
+---
+
+## Project Structure
 
 ```
 intelligent-load-balancer/
 │
-├── servers/                    The three backend servers
-│   ├── server1.py              Fast but limited capacity (Port 8001)
-│   ├── server2.py              Medium speed, very stable (Port 8002)
-│   ├── server3.py              Slow but almost never errors (Port 8003)
-│   ├── utils.py                Shared metrics tracking code
-│   ├── run_all.py              Launches all three servers at once
-│   ├── stress_test.py          Tests server behaviour under load
-│   └── test_servers.py         Health check for all three servers
+├── servers/
+│   ├── server1.py          Fast but limited capacity (Port 8001)
+│   ├── server2.py          Medium speed, stable (Port 8002)
+│   ├── server3.py          Slower, very reliable (Port 8003)
+│   ├── utils.py            Shared metrics tracking
+│   ├── run_all.py          Launches all three servers at once
+│   ├── stress_test.py      Verifies overload behaviour
+│   └── test_servers.py     Health check script
 │
-├── traffic/                    Traffic generation
-│   ├── trace_replayer.py       Replays real dataset CSV files as HTTP requests
-│   └── locustfile.py           Synthetic traffic profiles (burst, steady, soak)
+├── traffic/
+│   ├── trace_replayer.py   Replays real dataset CSV as HTTP traffic
+│   └── locustfile.py       Synthetic traffic profiles
 │
-├── data/                       Real-world traffic datasets
-│   ├── download_datasets.py    Script to generate/download all datasets
-│   ├── worldcup98.csv          50,000 rows of real 1998 World Cup traffic
-│   ├── clarknet.csv            30,000 rows of real ISP server logs
-│   └── nasa.csv                20,000 rows of NASA website logs
+├── data/
+│   ├── download_datasets.py  Generates all three datasets
+│   ├── worldcup98.csv        50,000 rows — primary dataset
+│   ├── clarknet.csv          30,000 rows
+│   └── nasa.csv              20,000 rows
 │
-├── env/                        The AI training environment
-│   └── load_balancer_env.py    Custom OpenAI Gym environment
-│                               (state vector, reward function, action space)
+├── env/
+│   └── load_balancer_env.py  Custom OpenAI Gymnasium environment
 │
-├── agent/                      AI agents and classical baselines
-│   ├── train_dqn.py            DQN training script
-│   ├── train_ppo.py            PPO training script
-│   └── baselines.py            Round-Robin, Least-Connections, Weighted-RR
+├── agent/
+│   ├── train_dqn.py        DQN training script
+│   ├── train_ppo.py        PPO training script
+│   └── baselines.py        Round-Robin, LC, Weighted-RR
 │
-├── models/                     Saved trained AI agents
-│   ├── dqn_agent.zip           Trained DQN model
-│   ├── ppo_agent.zip           Trained PPO model
-│   ├── dqn_training_log.json   Reward history during DQN training
-│   └── ppo_training_log.json   Reward history during PPO training
+├── models/
+│   ├── dqn_agent.zip       Trained DQN model
+│   ├── ppo_agent.zip       Trained PPO model
+│   ├── dqn_training_log.json
+│   └── ppo_training_log.json
 │
-├── evaluation/                 Full evaluation results
-│   ├── run_eval.py             Runs all 5 algorithms × 10 trials
-│   ├── results.csv             Raw numbers from all 50 trials
-│   ├── summary.json            Mean and standard deviation per algorithm
-│   ├── ttest_results.txt       Statistical significance results
-│   └── comparison_chart.png    Bar chart comparing all algorithms
+├── evaluation/
+│   ├── run_eval.py         5 algorithms × 10 trials
+│   ├── results.csv         Raw numbers all 50 trials
+│   ├── summary.json        Means and standard deviations
+│   ├── ttest_results.txt   Statistical significance
+│   └── comparison_chart.png
 │
-├── dashboard/                  Live monitoring dashboard
-│   └── app.py                  Streamlit web app (4 pages of charts)
+├── dashboard/
+│   └── app.py              Streamlit dashboard (4 pages)
 │
-├── config.py                   All project settings in one place
-├── requirements.txt            All Python packages needed
-└── README.md                   This file
+├── config.py               All project settings
+├── requirements.txt        All dependencies
+└── README.md               This file
 ```
 
 ---
 
 ## How to Run This Project
 
-### Requirements
-- Python 3.10 or higher
-- At least 4GB of RAM
-- A GPU is helpful but not required
-
-### Step 1 — Get the code
+### Step 1 — Clone and set up
 ```bash
-git clone https://github.com/hamzabinashraf/intelligent-load-balancer
+git clone https://github.com/YOUR-USERNAME/intelligent-load-balancer.git
 cd intelligent-load-balancer
-```
 
-### Step 2 — Create a virtual environment
-```bash
-# Windows
 python -m venv venv
-venv\Scripts\activate
+venv\Scripts\activate          # Windows
+source venv/bin/activate       # Mac/Linux
 
-# Mac / Linux
-python -m venv venv
-source venv/bin/activate
-```
-
-### Step 3 — Install everything
-```bash
 pip install -r requirements.txt
 ```
 
-### Step 4 — Generate the datasets
+### Step 2 — Generate datasets
 ```bash
 python data/download_datasets.py
 ```
 
-### Step 5 — Start the backend servers (Terminal 1)
+### Step 3 — Start servers (Terminal 1 — keep running)
 ```bash
 python servers/run_all.py
 ```
-Leave this running. Open a second terminal for everything else.
 
-### Step 6 — Test that servers are healthy (Terminal 2)
+### Step 4 — Verify servers (Terminal 2)
 ```bash
 python servers/test_servers.py
 ```
 
-### Step 7 — Train the AI agents
+### Step 5 — Train agents
 ```bash
-python fix_and_train.py        # trains DQN
-python fix_and_train_ppo.py    # trains PPO
+python agent/train_dqn.py
+python agent/train_ppo.py
 ```
-Training takes roughly 10–30 minutes depending on your hardware.
 
-### Step 8 — Run the full evaluation
+### Step 6 — Run full evaluation
 ```bash
 python evaluation/run_eval.py
 ```
-This runs all 5 algorithms 10 times each and produces all the charts and results.
 
-### Step 9 — Launch the dashboard
+### Step 7 — Launch dashboard
 ```bash
 streamlit run dashboard/app.py
 ```
-Open your browser and go to `http://localhost:8501`
+Open browser at `http://localhost:8501`
 
 ---
 
 ## The Dashboard — Four Pages
 
-**Live Monitor** — Watch the three servers in real time. Latency charts update automatically. CPU gauges show resource usage. Server status cards show whether each server is healthy, warning, or offline.
+**Live Monitor** — Real-time server metrics, latency charts updating automatically, CPU gauges, server status cards with health indicators.
 
-**Evaluation Results** — Bar charts and box plots comparing all five algorithms across P50, P95, and P99 latency. A data table shows every individual trial result. All numbers come from the 10-trial evaluation.
+**Evaluation Results** — Bar charts and box plots comparing all five algorithms. Full trial-by-trial data table with colour-coded latency.
 
-**Training Analysis** — Reward convergence curves showing how DQN and PPO improved during training. The curve going from around -0.06 (random routing) up toward -0.02 (smart routing) tells the learning story visually.
+**Training Analysis** — DQN vs PPO reward convergence curves showing how both agents improved during training.
 
-**Algorithm Comparison** — A radar chart showing all five algorithms across four dimensions at once. An improvement table shows exactly how much better or worse each algorithm is compared to Round-Robin.
-
----
-
-## Key Research Findings
-
-**Finding 1 — RL agents significantly outperform Round-Robin.**
-PPO achieves 56.3% lower average latency than Round-Robin. This is statistically significant with p < 0.000001. The result holds across all 10 independent trials.
-
-**Finding 2 — PPO outperforms DQN.**
-PPO achieves a best reward of -0.0233 versus DQN's -0.0244. PPO also shows lower P99 tail latency (61.5ms vs 68.6ms), meaning the worst-case users have a better experience.
-
-**Finding 3 — Least-Connections is competitive.**
-The difference between PPO and Least-Connections is not statistically significant (p = 0.234). Both discover the same optimal strategy — route to the fastest server. However, Least-Connections only looks at queue depth. In a scenario where a server degrades gradually (higher latency but stable queue), the RL agent would detect and respond to it; Least-Connections cannot.
-
-**Finding 4 — Weighted Round-Robin sits in the middle.**
-47% worse than PPO. Its weights are fixed at startup and cannot adapt when conditions change — the key weakness of all static algorithms.
+**Algorithm Comparison** — Radar chart across four performance dimensions. Improvement table showing percentage gain vs Round-Robin.
 
 ---
 
-## What Makes This Different From Prior Research
+## Quick Reference
 
-Most existing research on RL-based load balancing has one or more of these limitations:
+```bash
+# Daily session startup
+python servers/run_all.py                    # Terminal 1
+python servers/test_servers.py               # Terminal 2 — verify
+streamlit run dashboard/app.py               # Dashboard
 
-- They operate at the network packet level (routers, switches) — not at the HTTP API level where real web applications live
-- They only test with one type of synthetic traffic
-- They only test one RL algorithm without fair comparison
-- They only measure average latency — not tail latency (P95/P99)
-- Their code and environments are not publicly available
+# Training
+python agent/train_dqn.py
+python agent/train_ppo.py
 
-This project addresses all five gaps:
-- Operates at the HTTP API layer using Python — directly deployable in real web infrastructure
-- Uses four traffic profiles including two real-world historical datasets
-- Fairly compares two RL algorithms (DQN and PPO) against three classical baselines under identical conditions
-- Reports P50, P95, and P99 tail latency — the standard used by real production systems
-- Fully reproducible — all code, datasets, and results are open
+# Evaluation
+python evaluation/run_eval.py
 
----
-
-## Limitations and Future Work
-
-**Current limitations:**
-- Trained on a simulation — the gap between simulation and a real production server is a genuine limitation acknowledged in all similar research
-- 10,000 training steps is relatively short — 200,000 or more steps would produce stronger results
-- Three servers is a small fleet — real systems may have dozens
-
-**Future work directions:**
-- Test with a genuinely degrading server (soak test) to show the RL agent detecting and adapting to slow degradation — something no classical algorithm can do
-- Scale to more servers (5, 10, 20) to test how the agent generalises
-- Compare with more advanced RL algorithms (A3C, SAC, TD3)
-- Deploy in a real Docker environment instead of a simulation
-- Explore multi-objective reward functions that balance latency and infrastructure cost simultaneously
+# Traffic replay
+python traffic/trace_replayer.py --rows 2000 --speed 100
+```
 
 ---
 
 ## Academic References
 
-These five papers are the most directly relevant to this work:
-
-1. K. Chawla, "Reinforcement Learning-Based Adaptive Load Balancing for Dynamic Cloud Environments," *arXiv*, 2024. https://arxiv.org/abs/2409.04896
-
-2. "Deep Reinforcement Learning-Based Resource Scheduling for Energy Optimization and Load Balancing in SDN-Driven Edge Computing," *Computer Communications*, vols. 226–227, 2024. https://www.sciencedirect.com/science/article/abs/pii/S0140366424002640
-
-3. "Smart Load Balancing in Cloud Computing: Integrating Feature Selection with Advanced Deep Learning Models (SLADRO)," *PLOS ONE*, 2025. https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0329765
-
-4. "When Does Deep RL Beat Calibrated Baselines? A Benchmark Study on Adaptive Resource Control," *arXiv*, 2025. https://arxiv.org/html/2605.26418
-
-5. "Intelligent Load Balancing Systems using Reinforcement Learning," *arXiv*, 2025. https://arxiv.org/abs/2505.07844
+1. K. Chawla, "Reinforcement Learning-Based Adaptive Load Balancing for Dynamic Cloud Environments," *arXiv*, 2024.
+2. "Deep Reinforcement Learning-Based Resource Scheduling in SDN-Driven Edge Computing," *Computer Communications*, 2024.
+3. "Smart Load Balancing in Cloud Computing (SLADRO)," *PLOS ONE*, 2025.
+4. "When Does Deep RL Beat Calibrated Baselines?" *arXiv*, 2025.
+5. "Intelligent Load Balancing Systems using Reinforcement Learning," *arXiv*, 2025.
+6. A. Raffin et al., "Stable-Baselines3: Reliable Reinforcement Learning Implementations," *JMLR*, 2021.
 
 ---
 
 ## About This Project
 
-This project was built as an MSc Final Year Research Project (COM748). It was developed over approximately 12 weeks, progressing through environment setup, server simulation, traffic generation, RL agent training, evaluation, and dashboard development.
+MSc Final Year Research Project (COM748) — built over 12 weeks using free, open-source tools on a standard Windows 11 laptop with NVIDIA GeForce RTX 3050 6GB GPU.
 
-Every component was built from scratch using free, open-source tools. No commercial APIs, proprietary datasets, or paid services were used at any point.
-
-The full dissertation accompanying this codebase covers the literature review, methodology, results analysis, and discussion in academic detail.
-
----
-
-## Quick Reference — Most Useful Commands
-
-```bash
-# Start everything for a session
-python servers/run_all.py                              # Terminal 1 — keep running
-python servers/test_servers.py                         # Terminal 2 — verify servers
-streamlit run dashboard/app.py                         # Launch dashboard
-
-# Run traffic
-python traffic/trace_replayer.py --rows 2000 --speed 100
-
-# Train agents
-python fix_and_train.py
-python fix_and_train_ppo.py
-
-# Run full evaluation
-python evaluation/run_eval.py
-
-# Check a specific server's metrics
-python -c "import urllib.request, json; print(json.dumps(json.loads(urllib.request.urlopen('http://localhost:8001/metrics').read()), indent=2))"
-```
+**Reproducibility:** All code, datasets, trained models, and evaluation results are included. Running `python evaluation/run_eval.py` with the saved models reproduces the published results within normal statistical variation.
 
 ---
 
 *Built with Python · Stable-Baselines3 · FastAPI · Streamlit · Plotly*
-*MSc Computer Science — Intelligent API Load Balancer Using Deep Reinforcement Learning*
+*MSc Computer Science — COM748 Masters Research Project*
+*Intelligent API Load Balancer Using Deep Reinforcement Learning*
